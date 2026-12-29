@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUsahaScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BuktiRekomendasi extends Model
 {
-    use HasFactory;
+    use HasFactory, HasUsahaScope;
+
+    protected string $indukUsaha = 'rekomendasi';
 
     protected $table = 'bukti_rekomendasi';
 

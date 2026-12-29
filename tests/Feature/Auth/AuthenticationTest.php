@@ -42,11 +42,28 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_inactive_users_cannot_log_in(): void
+    {
+        $user = User::factory()->create(['status' => 'nonaktif']);
+        $this->post('/login', ['email' => $user->email, 'password' => 'password'])
+            ->assertSessionHasErrors(['email' => 'Email atau kata sandi salah.']);
+        $this->assertGuest();
+    }
+
+    public function test_empty_auth_forms_show_indonesian_validation(): void
+    {
+        foreach (['/login', '/forgot-password', '/reset-password'] as $url) {
+            $this->post($url)->assertSessionHasErrors(['email' => 'Email wajib diisi.']);
+        }
+    }
+
     public function test_users_can_logout(): void
     {
         $user = User::factory()->create();
 
-        $response = $this->actingAs($user)->post('/logout');
+        $response = $this->actingAs($user)->withSession(['rahasia' => 123])->post('/logout');
+
+        $response->assertSessionMissing('rahasia');
 
         $this->assertGuest();
         $response->assertRedirect('/');

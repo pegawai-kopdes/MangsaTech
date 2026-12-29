@@ -28,6 +28,13 @@ class Notifikasi extends Model
         'dikirim_pada',
     ];
 
+    protected static function booted(): void
+    {
+        static::addGlobalScope('penerima', function (\Illuminate\Database\Eloquent\Builder $query): void {
+            $query->where($query->qualifyColumn('pengguna_id'), auth()->id());
+        });
+    }
+
     protected function casts(): array
     {
         return [

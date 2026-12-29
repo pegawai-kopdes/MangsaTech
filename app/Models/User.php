@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,12 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    protected $rememberTokenName = null;
+
+    protected $attributes = ['status' => 'aktif'];
+
+    protected $appends = ['name'];
+
     protected $table = 'pengguna';
 
     public const CREATED_AT = 'dibuat_pada';
@@ -24,6 +31,7 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'nama',
+        'name',
         'email',
         'kata_sandi',
         'email_diverifikasi_pada',
@@ -50,6 +58,23 @@ class User extends Authenticatable
         ];
     }
 
+    // Nama atribut yang dipakai Breeze dan verifikasi email Laravel.
+    protected function emailVerifiedAt(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->email_diverifikasi_pada,
+            set: fn ($value) => ['email_diverifikasi_pada' => $value],
+        );
+    }
+
+    protected function name(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->nama,
+            set: fn ($value) => ['nama' => $value],
+        );
+    }
+
     public function getAuthPassword(): string
     {
         return $this->kata_sandi;
@@ -58,6 +83,21 @@ class User extends Authenticatable
     public function getAuthPasswordName(): string
     {
         return 'kata_sandi';
+    }
+
+    public function keanggotaanAktif(): ?AnggotaUsaha
+    {
+        if ($this->status !== 'aktif') {
+            return null;
+        }
+
+        // Sumber konteks untuk scope itu sendiri. Jangan ambil usaha_id dari URL.
+        return $this->keanggotaanUsaha()
+            ->withoutGlobalScope('usaha')
+            ->where('status', 'aktif')
+            ->whereIn('peran', ['pemilik', 'pekerja'])
+            ->oldest('id')
+            ->first();
     }
 
     public function usahaDimiliki(): HasMany
