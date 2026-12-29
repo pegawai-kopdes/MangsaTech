@@ -25,7 +25,8 @@ export default function ResetPassword({ token, email }) {
         <GuestLayout>
             <Head title="Reset Password" />
 
-            <form onSubmit={submit}>
+            <form noValidate onSubmit={submit}>
+                <InputError message={errors.token} />
                 <div>
                     <InputLabel htmlFor="email" value="Email" />
 

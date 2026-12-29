@@ -12,11 +12,16 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            \App\Http\Middleware\SetLocale::class,
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        //
+        $middleware->redirectUsersTo(fn ($request) => $request->user()?->keanggotaanAktif()?->peran === 'pekerja'
+            ? route('worker.dashboard')
+            : route('dashboard'));
+
+        $middleware->alias(['peran' => \App\Http\Middleware\EnsurePeran::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

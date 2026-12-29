@@ -16,9 +16,13 @@ Route::get('/', function () {
 
 Route::get('/dashboard', function () {
     return Inertia::render('Dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+})->middleware(['auth', 'auth.session', 'verified', 'peran:pemilik'])->name('dashboard');
 
-Route::middleware('auth')->group(function () {
+Route::get('/worker/dashboard', function () {
+    return Inertia::render('Dashboard');
+})->middleware(['auth', 'auth.session', 'peran:pekerja'])->name('worker.dashboard');
+
+Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
