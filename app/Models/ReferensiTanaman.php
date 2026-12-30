@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -34,6 +35,11 @@ class ReferensiTanaman extends Model
             'dibuat_pada' => 'datetime',
             'diperbarui_pada' => 'datetime',
         ];
+    }
+
+    public function scopeUntukBenih(Builder $query): Builder
+    {
+        return $query->where('aktif', true)->has('kebutuhanTanaman');
     }
 
     public function kebutuhanTanaman(): HasOne

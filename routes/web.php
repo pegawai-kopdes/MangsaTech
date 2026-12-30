@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AsetBenihController;
 use App\Http\Controllers\LahanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UsahaController;
@@ -25,6 +26,8 @@ Route::get('/worker/dashboard', function () {
 })->middleware(['auth', 'auth.session', 'peran:pekerja'])->name('worker.dashboard');
 
 Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () {
+    Route::resource('aset-benih', AsetBenihController::class)
+        ->except(['create', 'edit'])->whereNumber('aset_benih');
     Route::resource('lahan', LahanController::class)
         ->except(['create', 'edit'])->whereNumber('lahan');
     Route::resource('usaha', UsahaController::class)
