@@ -34,7 +34,7 @@ class AsetBenih extends Model
     {
         return [
             'jumlah_stok' => 'decimal:2',
-            'tanggal_kedaluwarsa' => 'date',
+            'tanggal_kedaluwarsa' => 'date:Y-m-d',
             'dibuat_pada' => 'datetime',
             'diperbarui_pada' => 'datetime',
         ];
