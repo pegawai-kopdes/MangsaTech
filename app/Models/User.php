@@ -94,8 +94,11 @@ class User extends Authenticatable
         // Sumber konteks untuk scope itu sendiri. Jangan ambil usaha_id dari URL.
         return $this->keanggotaanUsaha()
             ->withoutGlobalScope('usaha')
+            ->whereHas('usaha', fn ($query) => $query->withoutGlobalScope('usaha'))
             ->where('status', 'aktif')
             ->whereIn('peran', ['pemilik', 'pekerja'])
+            ->when(session('keanggotaan_aktif'), fn ($query, $id) => $query
+                ->orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END', [$id]))
             ->oldest('id')
             ->first();
     }

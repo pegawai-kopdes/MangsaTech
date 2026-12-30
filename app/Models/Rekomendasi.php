@@ -55,7 +55,7 @@ class Rekomendasi extends Model
 
     public function lahan(): BelongsTo
     {
-        return $this->belongsTo(Lahan::class, 'lahan_id');
+        return $this->belongsTo(Lahan::class, 'lahan_id')->withTrashed();
     }
 
     public function referensiTanaman(): BelongsTo

@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\LahanController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UsahaController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -21,6 +23,13 @@ Route::get('/dashboard', function () {
 Route::get('/worker/dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'auth.session', 'peran:pekerja'])->name('worker.dashboard');
+
+Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () {
+    Route::resource('lahan', LahanController::class)
+        ->except(['create', 'edit'])->whereNumber('lahan');
+    Route::resource('usaha', UsahaController::class)
+        ->only(['index', 'store', 'update', 'destroy'])->whereNumber('usaha');
+});
 
 Route::middleware(['auth', 'auth.session'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
