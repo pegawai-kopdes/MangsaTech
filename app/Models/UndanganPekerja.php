@@ -19,6 +19,7 @@ class UndanganPekerja extends Model
     protected $fillable = [
         'usaha_id',
         'diundang_oleh',
+        'nama',
         'email',
         'hash_token',
         'status',
