@@ -4,6 +4,7 @@ use App\Http\Controllers\AsetBenihController;
 use App\Http\Controllers\LahanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UsahaController;
+use App\Http\Controllers\WorkerInvitationController;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -25,7 +26,13 @@ Route::get('/worker/dashboard', function () {
     return Inertia::render('Dashboard');
 })->middleware(['auth', 'auth.session', 'peran:pekerja'])->name('worker.dashboard');
 
+Route::get('/undangan/{token}', [WorkerInvitationController::class, 'show'])->name('undangan.show');
+Route::post('/undangan/{token}', [WorkerInvitationController::class, 'activate'])
+    ->middleware('throttle:20,1')->name('undangan.activate');
+
 Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () {
+    Route::post('/undangan', [WorkerInvitationController::class, 'store'])
+        ->middleware('throttle:10,1')->name('undangan.store');
     Route::resource('aset-benih', AsetBenihController::class)
         ->except(['create', 'edit'])->whereNumber('aset_benih');
     Route::resource('lahan', LahanController::class)
