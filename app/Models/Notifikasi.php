@@ -16,6 +16,7 @@ class Notifikasi extends Model
     public const UPDATED_AT = null;
 
     protected $fillable = [
+        'kunci_peristiwa',
         'pengguna_id',
         'kanal',
         'jenis_notifikasi',

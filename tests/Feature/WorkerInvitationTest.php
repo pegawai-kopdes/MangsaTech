@@ -2,16 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Mail\WorkerInvitation;
 use App\Models\AnggotaUsaha;
 use App\Models\UndanganPekerja;
 use App\Models\Usaha;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
-use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 class WorkerInvitationTest extends TestCase
@@ -19,15 +18,16 @@ class WorkerInvitationTest extends TestCase
     use RefreshDatabase;
 
     private User $owner;
+
     private Usaha $usaha;
 
     private const DATA = ['nama' => 'Siti', 'email' => 'siti@example.test'];
+
     private const PASSWORD = ['password' => 'test-password', 'password_confirmation' => 'test-password'];
 
     protected function setUp(): void
     {
         parent::setUp();
-        Mail::fake();
         $this->freezeSecond();
         $this->owner = User::factory()->create();
         $this->usaha = $this->owner->usahaDimiliki()->create(['nama_usaha' => 'Kebun']);
@@ -38,10 +38,10 @@ class WorkerInvitationTest extends TestCase
     {
         $this->actingAs($this->owner)->post('/undangan', self::DATA + ['usaha_id' => 999])
             ->assertSessionHasNoErrors()->assertSessionHas('status');
-        $mail = Mail::sent(WorkerInvitation::class)->sole();
-        $this->assertTrue($mail->hasTo(self::DATA['email']));
-        $mail->assertSeeInHtml($mail->url);
-        $url = parse_url($mail->url, PHP_URL_PATH);
+        $mail = Mail::mailer()->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+        $this->assertSame(self::DATA['email'], $mail->getTo()[0]->getAddress());
+        $this->assertSame(1, preg_match('~/undangan/[a-zA-Z0-9]{64}~', $mail->getHtmlBody(), $matches));
+        $url = $matches[0];
         $token = basename($url);
         $this->assertMatchesRegularExpression('~^/undangan/[a-zA-Z0-9]{64}$~', $url);
         $invitation = UndanganPekerja::sole();
@@ -64,6 +64,9 @@ class WorkerInvitationTest extends TestCase
         $this->post($url, self::PASSWORD + ['peran' => 'pemilik', 'usaha_id' => 999, 'email' => $this->owner->email])
             ->assertRedirect(route('login'));
         $worker = User::where('email', self::DATA['email'])->sole();
+        $this->assertDatabaseHas('notifikasi', [
+            'pengguna_id' => $worker->id, 'jenis_notifikasi' => 'undangan_worker', 'kanal' => 'aplikasi',
+        ]);
         $this->assertSame('Siti', $worker->nama);
         $this->assertTrue(Hash::check(self::PASSWORD['password'], $worker->kata_sandi));
         $this->assertDatabaseHas('anggota_usaha', [
@@ -99,7 +102,7 @@ class WorkerInvitationTest extends TestCase
         $worker = User::factory()->create();
         $this->usaha->anggotaUsaha()->create(['pengguna_id' => $worker->id, 'peran' => 'pekerja']);
         $this->actingAs($worker)->post('/undangan', self::DATA)->assertForbidden();
-        Mail::assertNothingSent();
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
         $this->assertDatabaseCount('undangan_pekerja', 0);
     }
 
@@ -114,12 +117,16 @@ class WorkerInvitationTest extends TestCase
         $this->assertDatabaseHas('undangan_pekerja', ['status' => 'menunggu', 'diterima_pada' => null]);
     }
 
-    public function test_delivery_failure_retries_once_without_losing_invitation(): void
+    public function test_invitation_is_queued_and_encrypted_before_smtp_delivery(): void
     {
-        Mail::shouldReceive('to')->twice()->andReturnSelf();
-        Mail::shouldReceive('send')->twice()->andThrow(new TransportException('Simulasi SMTP gagal'));
+        config(['queue.default' => 'database']);
         $this->actingAs($this->owner)->post('/undangan', self::DATA)
-            ->assertSessionHasErrors('email');
+            ->assertSessionHasNoErrors()->assertSessionHas('status');
+        $payload = json_decode(DB::table('jobs')->sole()->payload, true);
+        $this->assertSame(3, $payload['maxTries']);
+        $this->assertStringNotContainsString(self::DATA['email'], $payload['data']['command']);
+        $this->assertStringContainsString(self::DATA['email'], decrypt($payload['data']['command']));
+        $this->assertCount(0, Mail::mailer()->getSymfonyTransport()->messages());
         $this->assertDatabaseCount('undangan_pekerja', 1);
         $this->assertDatabaseHas('undangan_pekerja', self::DATA + ['status' => 'menunggu']);
         $this->assertDatabaseCount('pengguna', 1);
