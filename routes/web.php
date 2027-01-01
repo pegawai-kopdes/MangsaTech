@@ -3,6 +3,7 @@
 use App\Http\Controllers\AsetBenihController;
 use App\Http\Controllers\LahanController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TugasController;
 use App\Http\Controllers\UsahaController;
 use App\Http\Controllers\WorkerInvitationController;
 use Illuminate\Foundation\Application;
@@ -31,6 +32,8 @@ Route::post('/undangan/{token}', [WorkerInvitationController::class, 'activate']
     ->middleware('throttle:20,1')->name('undangan.activate');
 
 Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () {
+    Route::resource('tugas', TugasController::class)
+        ->only(['store', 'update', 'destroy'])->parameters(['tugas' => 'tugas'])->whereNumber('tugas');
     Route::post('/undangan', [WorkerInvitationController::class, 'store'])
         ->middleware('throttle:10,1')->name('undangan.store');
     Route::resource('aset-benih', AsetBenihController::class)
@@ -42,6 +45,10 @@ Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () 
 });
 
 Route::middleware(['auth', 'auth.session'])->group(function () {
+    Route::get('/tugas', [TugasController::class, 'index'])->name('tugas.index');
+    Route::get('/tugas/{tugas}', [TugasController::class, 'show'])->whereNumber('tugas')->name('tugas.show');
+    Route::patch('/tugas/{tugas}/status', [TugasController::class, 'updateStatus'])
+        ->middleware('peran:pekerja')->whereNumber('tugas')->name('tugas.status');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');

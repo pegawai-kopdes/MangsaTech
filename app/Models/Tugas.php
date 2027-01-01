@@ -34,11 +34,27 @@ class Tugas extends Model
     protected function casts(): array
     {
         return [
+            'ditugaskan_kepada' => 'integer',
+            'usaha_id' => 'integer',
             'tanggal_mulai' => 'date',
             'tenggat' => 'date',
             'dibuat_pada' => 'datetime',
             'diperbarui_pada' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updated(function (Tugas $tugas): void {
+            if ($tugas->wasChanged('status')) {
+                $tugas->riwayatStatus()->create([
+                    'diubah_oleh' => auth()->id(),
+                    'status_lama' => $tugas->getOriginal('status'),
+                    'status_baru' => $tugas->status,
+                    'diubah_pada' => now(),
+                ]);
+            }
+        });
     }
 
     public function usaha(): BelongsTo
