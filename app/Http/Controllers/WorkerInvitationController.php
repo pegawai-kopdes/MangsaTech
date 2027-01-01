@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\WorkerInvitation;
 use App\Models\UndanganPekerja;
 use App\Models\Usaha;
 use App\Models\User;
+use App\Notifications\Peristiwa;
+use App\Notifications\UndanganWorker;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
-use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class WorkerInvitationController extends Controller
 {
@@ -32,7 +32,7 @@ class WorkerInvitationController extends Controller
         ]);
 
         $token = Str::random(64);
-        $usaha->undanganPekerja()->create([
+        $undangan = $usaha->undanganPekerja()->create([
             ...$data,
             'diundang_oleh' => $request->user()->id,
             'hash_token' => hash('sha256', $token),
@@ -40,17 +40,9 @@ class WorkerInvitationController extends Controller
             'status' => 'menunggu',
         ]);
 
-        // Kirim langsung agar URL mentah tidak masuk tabel jobs atau failed_jobs.
-        $url = rtrim(config('app.url'), '/').route('undangan.show', $token, false);
-        try {
-            retry(2, fn () => Mail::to($data['email'])->send(
-                new WorkerInvitation($data['nama'], $usaha->nama_usaha, $url)
-            ), 200, fn ($e) => $e instanceof TransportExceptionInterface);
-        } catch (TransportExceptionInterface) {
-            return back()->withErrors(['email' => 'Undangan tersimpan, tetapi email gagal dikirim. Silakan coba lagi.']);
-        }
+        Notification::route('mail', $data['email'])->notify(new UndanganWorker($undangan->id, $token));
 
-        return back()->with('status', 'Undangan pekerja telah dikirim.');
+        return back()->with('status', 'Undangan tersimpan dan email masuk antrean.');
     }
 
     public function show(string $token): Response
@@ -89,6 +81,11 @@ class WorkerInvitationController extends Controller
                     'bergabung_pada' => now(),
                 ]);
                 $undangan->update(['status' => 'diterima', 'diterima_pada' => now()]);
+
+                $user->notify(new Peristiwa(
+                    'undangan_worker', 'Undangan diterima', 'Akun Pekerja Anda sudah aktif.',
+                    'undangan_pekerja', $undangan->id, $undangan->usaha_id, untukPekerja: true,
+                ));
 
                 return to_route('login')->with('status', 'Akun Pekerja sudah aktif. Silakan masuk.');
             });

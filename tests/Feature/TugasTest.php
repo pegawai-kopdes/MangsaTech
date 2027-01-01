@@ -9,6 +9,13 @@ use App\Models\RencanaBudidaya;
 use App\Models\Tugas;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\ChannelManager;
+use Illuminate\Notifications\Channels\MailChannel;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\WorkerOptions;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Symfony\Component\Mailer\Exception\TransportException;
 use Tests\TestCase;
 
 class TugasTest extends TestCase
@@ -63,6 +70,93 @@ class TugasTest extends TestCase
         return $this->postJson('/tugas', $this->data + ['status' => 'selesai', 'dibuat_oleh' => $this->lain->id])
             ->assertCreated()->assertJsonPath('status', 'belum_dikerjakan')
             ->assertJsonPath('dibuat_oleh', $this->owner->id)->json('id');
+    }
+
+    public function test_notifikasi_ai_dan_tugas_sesuai_penerima(): void
+    {
+        EksekusiAgen::sole()->update(['status' => 'selesai']);
+        $id = $this->buat();
+        $this->actingAs($this->worker);
+        foreach (['sedang_dikerjakan', 'selesai'] as $status) {
+            $this->patchJson("/tugas/$id/status", compact('status'))->assertOk();
+        }
+
+        foreach (['analisis_ai_selesai', 'rekomendasi_menunggu', 'tugas_baru', 'tugas_selesai'] as $jenis) {
+            foreach (['aplikasi', 'email'] as $kanal) {
+                $this->assertDatabaseHas('notifikasi', [
+                    'jenis_notifikasi' => $jenis, 'kanal' => $kanal, 'status' => 'terkirim',
+                    'pengguna_id' => $jenis === 'tugas_baru' ? $this->worker->id : $this->owner->id,
+                ]);
+            }
+        }
+        $this->assertDatabaseCount('notifikasi', 8);
+    }
+
+    public function test_pengingat_harian_tanpa_sesi_tidak_ganda(): void
+    {
+        $this->travelTo(now()->setDate(2027, 1, 2)->startOfDay());
+        foreach ([2, 3, 4, 1, 1] as $day) {
+            $this->data['tanggal_mulai'] = '2027-01-01';
+            $this->data['tenggat'] = '2027-01-0'.$day;
+            $id = $this->buat();
+        }
+        Tugas::whereKey($id)->update(['status' => 'selesai']);
+        auth()->logout();
+        $this->artisan('tugas:ingatkan')->assertSuccessful();
+        $this->artisan('tugas:ingatkan')->assertSuccessful();
+        foreach ([$this->worker, $this->owner] as $user) {
+            $this->actingAs($user);
+            $this->assertSame(4, $user->notifikasi()->where('jenis_notifikasi', 'tenggat_mendekat')->count());
+            $this->assertSame(2, $user->notifikasi()->where('jenis_notifikasi', 'tugas_terlambat')->count());
+        }
+        $this->actingAs($this->lain);
+        $this->assertSame(0, $this->lain->notifikasi()->count());
+    }
+
+    public function test_smtp_gagal_tidak_membatalkan_tugas_atau_menggandakan_in_app(): void
+    {
+        config(['queue.default' => 'database']);
+        app(ChannelManager::class)->forgetDrivers();
+        $this->mock(MailChannel::class)
+            ->shouldReceive('send')->times(3)
+            ->andThrow(new TransportException('Simulasi SMTP mati'));
+        $id = $this->buat();
+        $this->assertDatabaseCount('jobs', 1);
+        auth()->logout();
+
+        Event::fake([JobFailed::class]);
+        foreach ([0, 31, 121] as $delay) {
+            $this->travel($delay)->seconds();
+            app('queue.worker')->runNextJob('database', 'default', new WorkerOptions(sleep: 0));
+        }
+
+        $this->assertDatabaseHas('tugas', ['id' => $id]);
+        $this->assertDatabaseCount('jobs', 0);
+        Event::assertDispatchedTimes(JobFailed::class, 1);
+        $this->assertDatabaseCount('notifikasi', 4);
+        foreach (['aplikasi' => 'terkirim', 'email' => 'gagal'] as $kanal => $status) {
+            $this->assertDatabaseHas('notifikasi', [
+                'kanal' => $kanal, 'status' => $status, 'jenis_notifikasi' => 'tugas_baru', 'referensi_id' => $id,
+            ]);
+        }
+    }
+
+    public function test_rollback_dan_pergantian_pekerja_tidak_mengirim_ke_penerima_lama(): void
+    {
+        config(['queue.default' => 'database']);
+        DB::beginTransaction();
+        $this->buat();
+        $this->assertDatabaseCount('jobs', 0);
+        DB::rollBack();
+        $this->assertDatabaseCount('jobs', 0);
+
+        $id = $this->buat();
+        $this->assertDatabaseCount('jobs', 1);
+        Tugas::whereKey($id)->update(['ditugaskan_kepada' => $this->lain->id]);
+        auth()->logout();
+        app('queue.worker')->runNextJob('database', 'default', new WorkerOptions(sleep: 0));
+        $this->assertDatabaseCount('jobs', 0);
+        $this->assertDatabaseMissing('notifikasi', ['jenis_notifikasi' => 'tugas_baru']);
     }
 
     public function test_crud_pemilik(): void
