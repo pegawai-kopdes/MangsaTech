@@ -3,6 +3,8 @@
 use App\Http\Controllers\AsetBenihController;
 use App\Http\Controllers\LahanController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RekomendasiController;
+use App\Http\Controllers\RencanaBudidayaController;
 use App\Http\Controllers\TugasController;
 use App\Http\Controllers\UsahaController;
 use App\Http\Controllers\WorkerInvitationController;
@@ -32,6 +34,14 @@ Route::post('/undangan/{token}', [WorkerInvitationController::class, 'activate']
     ->middleware('throttle:20,1')->name('undangan.activate');
 
 Route::middleware(['auth', 'auth.session', 'peran:pemilik'])->group(function () {
+    Route::get('/rekomendasi', [RekomendasiController::class, 'index'])->name('rekomendasi.index');
+    Route::get('/rekomendasi/{id}', [RekomendasiController::class, 'show'])->whereNumber('id')->name('rekomendasi.show');
+    Route::post('/rekomendasi/{id}/keputusan', [RekomendasiController::class, 'keputusan'])
+        ->whereNumber('id')->name('rekomendasi.keputusan');
+    Route::get('/rencana-budidaya', [RencanaBudidayaController::class, 'index'])->name('rencana-budidaya.index');
+    Route::get('/rencana-budidaya/{id}', [RencanaBudidayaController::class, 'show'])
+        ->whereNumber('id')->name('rencana-budidaya.show');
+    Route::post('/rencana-budidaya', [RencanaBudidayaController::class, 'store'])->name('rencana-budidaya.store');
     Route::resource('tugas', TugasController::class)
         ->only(['store', 'update', 'destroy'])->parameters(['tugas' => 'tugas'])->whereNumber('tugas');
     Route::post('/undangan', [WorkerInvitationController::class, 'store'])

@@ -46,6 +46,14 @@ class NotifikasiObserver
                 'rekomendasi_menunggu', 'Rekomendasi menunggu persetujuan', 'Tinjau rekomendasi baru di MANGSATECH.',
                 'rekomendasi', $model->id, $model->usaha_id,
             ),
+            $model instanceof Rekomendasi && in_array($model->status, ['disetujui', 'ditolak'], true) => new Peristiwa(
+                "rekomendasi_{$model->status}",
+                $model->status === 'disetujui' ? 'Rekomendasi disetujui' : 'Rekomendasi ditolak',
+                $model->status === 'disetujui'
+                    ? 'Rekomendasi telah disetujui dan siap disusun menjadi rencana budidaya.'
+                    : 'Rekomendasi telah ditolak oleh Owner.',
+                'rekomendasi', $model->id, $model->usaha_id,
+            ),
             default => null,
         };
 
